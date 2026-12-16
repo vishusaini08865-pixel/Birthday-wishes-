@@ -305,6 +305,43 @@ body.modal-open{overflow:hidden !important}
   .gift-wish-kicker{font-size:.6rem;letter-spacing:.16em}
 }
 
+
+/* ===== FIX: TRUE FULL-SCREEN PHOTO6 GIFT SCREEN ===== */
+.gift-wish-modal{padding:0!important;overflow:hidden!important;background:#050403!important}
+.gift-wish-card{
+  width:100%!important;height:100svh!important;max-height:100svh!important;
+  max-width:none!important;margin:0!important;padding:0!important;overflow:hidden!important;
+  border:0!important;background:#050403!important;display:flex;flex-direction:column;
+  justify-content:flex-end;isolation:isolate;
+}
+.gift-wish-card:before{content:"";position:absolute;inset:0;z-index:-1;
+  background:linear-gradient(180deg,rgba(0,0,0,.08) 15%,rgba(0,0,0,.12) 45%,rgba(0,0,0,.88) 100%)}
+.gift-wish-photo-frame{
+  position:absolute!important;inset:0!important;width:100%!important;height:100%!important;
+  min-height:0!important;margin:0!important;padding:0!important;background:#050403!important;
+  box-shadow:none!important;z-index:-2;
+}
+.gift-wish-photo-frame img{
+  width:100%!important;height:100%!important;object-fit:contain!important;
+  background:#050403!important;
+}
+.gift-wish-photo-fallback{position:absolute;inset:0;display:none;place-items:center;
+  text-align:center;background:#090806;color:#f8e7b4}
+.gift-wish-photo-frame img.is-missing + .gift-wish-photo-fallback{display:grid}
+.gift-wish-kicker{margin:0 50px 10px!important;text-shadow:0 2px 12px #000}
+.gift-wish-sparkle{margin:0 0 4px!important}
+.gift-wish-card h2{margin:0 16px 12px!important;text-shadow:0 3px 18px #000}
+.gift-wish-message{padding:0 22px;text-shadow:0 2px 12px #000}
+.gift-wish-signature{margin:12px 0!important;text-shadow:0 2px 12px #000}
+.gift-wish-done{margin:0 0 max(22px,env(safe-area-inset-bottom))!important}
+.gift-wish-close{z-index:5;top:max(14px,env(safe-area-inset-top));right:16px;
+  background:rgba(0,0,0,.55)!important;backdrop-filter:blur(8px)}
+@media(max-width:520px){
+  .gift-wish-kicker{font-size:.58rem!important;letter-spacing:.14em!important}
+  .gift-wish-card h2{font-size:2.3rem!important}
+  .gift-wish-message{font-size:.95rem!important;line-height:1.65!important}
+}
+
 </style>
 </head>
 <body class="locked">
@@ -320,7 +357,7 @@ body.modal-open{overflow:hidden !important}
   </div>
 </div>
 
-<audio id="backgroundMusic" src="music1.mp3" loop preload="auto"></audio>
+<audio id="backgroundMusic" src="music1.mp3" loop preload="auto" playsinline></audio>
 
 <main>
   <nav>
@@ -461,9 +498,9 @@ body.modal-open{overflow:hidden !important}
     <div class="gift-wish-sparkle" aria-hidden="true">✦</div>
     <h2 id="giftWishTitle">For Someone Special</h2>
     <div class="gift-wish-photo-frame">
-      <img id="giftWishPhoto" src="Photo1.jpg" alt="A special birthday memory">
+      <img id="giftWishPhoto" src="Photo6.jpg" alt="A special birthday memory">
       <div class="gift-wish-photo-fallback" id="giftWishPhotoFallback">
-        Add <strong>Photo1.jpg</strong> beside this HTML file to show your picture.
+        Add <strong>Photo6.jpg</strong> beside this HTML file to show your picture.
       </div>
     </div>
     <p class="gift-wish-message" id="giftWishText">
@@ -537,8 +574,9 @@ const intro=document.getElementById('intro');
 const backgroundMusic = document.getElementById('backgroundMusic');
 document.getElementById('enterBtn').addEventListener('click',()=>{
   // Start music directly from the user's click so browser autoplay rules allow it.
-  backgroundMusic.play().catch(error=>{
+  backgroundMusic.play().then(syncMusicButton).catch(error=>{
     console.warn('Music could not start. Check that music1.mp3 is beside this HTML file.', error);
+    musicToggle.title = 'Music file missing — add music1.mp3 beside index.html';
   });
   intro.classList.add('hide');document.body.classList.remove('locked');
 });
@@ -565,8 +603,16 @@ function closeGiftWishPopup(){
   document.body.classList.remove('modal-open');
   if(lastGiftFocus && typeof lastGiftFocus.focus === 'function') lastGiftFocus.focus();
 }
-giftWishPhoto.addEventListener('error',()=>giftWishPhoto.classList.add('is-missing'));
-giftWishPhoto.addEventListener('load',()=>giftWishPhoto.classList.remove('is-missing'));
+giftWishPhoto.addEventListener('error',()=>{
+  const candidates=['Photo6.jpg','photo6.jpg','PHOTO6.JPG','Photo6.JPG','photo6.JPG'];
+  const current=Number(giftWishPhoto.dataset.tryIndex||0)+1;
+  giftWishPhoto.dataset.tryIndex=String(current);
+  if(current<candidates.length) giftWishPhoto.src=candidates[current];
+  else giftWishPhoto.classList.add('is-missing');
+});
+giftWishPhoto.addEventListener('load',()=>{
+  giftWishPhoto.classList.remove('is-missing');giftWishPhoto.dataset.tryIndex='0';
+});
 document.getElementById('closeGiftWish').addEventListener('click',closeGiftWishPopup);
 document.getElementById('giftWishDone').addEventListener('click',closeGiftWishPopup);
 giftWishModal.querySelectorAll('[data-close-gift-modal]').forEach(el=>el.addEventListener('click',closeGiftWishPopup));
@@ -603,17 +649,30 @@ function addPhoto(src,container,alt){
   container.appendChild(img);
 }
 const feature=document.getElementById('featurePhoto');
-const mainPhoto=new Image();mainPhoto.src='Photo1.jpg';mainPhoto.alt='Birthday memory';
-mainPhoto.onerror=()=>{feature.innerHTML='<div class="photo-placeholder">Your special photograph will appear here.<br><small>Add a file named <b>Photo1.jpg</b> beside this HTML file.</small></div>';};
-feature.innerHTML='';feature.appendChild(mainPhoto);
+function setPhotoWithCaseFallback(img, number){
+  const candidates=[`Photo${number}.jpg`,`photo${number}.jpg`,`PHOTO${number}.JPG`,
+                    `Photo${number}.JPG`,`photo${number}.JPG`];
+  let attempt=0;
+  img.onerror=()=>{
+    attempt++;
+    if(attempt<candidates.length) img.src=candidates[attempt];
+    else img.dispatchEvent(new Event('allPhotoNamesFailed'));
+  };
+  img.src=candidates[0];
+}
+const mainPhoto=new Image();mainPhoto.alt='Birthday memory';
+mainPhoto.addEventListener('allPhotoNamesFailed',()=>{
+  feature.innerHTML='<div class="photo-placeholder">Photo not found.<br><small>Keep Photo1.jpg (or photo1.jpg) beside index.html.</small></div>';
+});
+feature.innerHTML='';feature.appendChild(mainPhoto);setPhotoWithCaseFallback(mainPhoto,1);
 
 const gallery=document.getElementById('gallery');
 for(let i=1;i<=5;i++){
   const item=document.createElement('div');item.className='gallery-item';
-  const img=new Image();img.src=`Photo${i}.jpg`;img.alt=`Birthday memory ${i}`;
+  const img=new Image();img.alt=`Birthday memory ${i}`;
   const missing=document.createElement('div');missing.className='missing';missing.textContent=`Memory ${String(i).padStart(2,'0')}`;
-  img.onerror=()=>{img.remove();item.appendChild(missing);};
-  item.appendChild(img);
+  img.addEventListener('allPhotoNamesFailed',()=>{img.remove();item.appendChild(missing);});
+  item.appendChild(img);setPhotoWithCaseFallback(img,i);
   const number=document.createElement('span');number.className='number';number.textContent=`MEMORY  ${String(i).padStart(2,'0')}`;item.appendChild(number);
   item.addEventListener('click',()=>{
     const current=item.querySelector('img');
@@ -724,7 +783,10 @@ function syncMusicButton(){
 }
 musicToggle.addEventListener('click',async()=>{
   if(backgroundMusic.paused){
-    try{await backgroundMusic.play();}catch(error){console.warn('Add music1.mp3 beside this HTML file to enable music.',error);}
+    try{await backgroundMusic.play();}catch(error){
+      console.warn('Add music1.mp3 beside this HTML file to enable music.',error);
+      musicToggle.title = 'Music file missing — add music1.mp3 beside index.html';
+    }
   }else{
     backgroundMusic.pause();
   }
